@@ -1,6 +1,6 @@
 # Radar OpenAI-Compatible AI Gateway (Cloudflare Worker)
 
-Drop-in **OpenAI SDK** endpoint for [Radar AI Gateway](https://radarbg.com/ai-gateway?ref=github-openai-gateway) — LLM chat completions, URL/text → structured JSON extraction, and live Web SERP with grounded answers.
+Drop-in **OpenAI SDK** endpoint for [Radar AI Gateway](https://radarbg.com/ai-gateway?ref=github-openai-gateway) — LLM chat completions (`/v1/chat/completions`), **Whisper audio transcription** (`/v1/audio/transcriptions`, multipart upload or URL, exactly like `openai.audio.transcriptions.create`), URL/text → structured JSON extraction, and live Web SERP with grounded answers.
 
 **Base URL:** `https://radar-openai-gateway.saft-validator.workers.dev/v1`
 **API key:** any Radar `rk_...` key. Free 100 calls, no card/wallet: `POST https://radarbg.com/api/trial-key` (mint directly from your own machine/CI — the key is bound to your IP, so do **not** mint through a shared proxy/Worker; `GET /v1/trial-key` explains this).
@@ -80,11 +80,43 @@ curl -s -X POST https://radar-openai-gateway.saft-validator.workers.dev/v1/serp 
 | `GET /v1/models` | `radarbg.com/x402/v1/models` | free |
 | `POST /v1/structured-extract` (alias `/v1/ai-structured-extract`) | `radarbg.com/v1/ai-structured-extract` | $0.004/call |
 | `POST /v1/serp` (alias `/v1/serp-live-search`) | `radarbg.com/v1/serp-live-search` | $0.003/call |
-| `POST /v1/ai-audio-transcribe` | `radarbg.com/v1/ai-audio-transcribe` | $0.005/call |
+| `POST /v1/audio/transcriptions` (OpenAI Whisper API shape) | `radarbg.com/v1/ai-audio-transcribe` | $0.005/call |
+| `POST /v1/ai-audio-transcribe` (Radar alias, JSON url/base64) | `radarbg.com/v1/ai-audio-transcribe` | $0.005/call |
 | `GET /v1/usage` | `radarbg.com/v1/usage` | free |
 | `GET /v1/trial-key` | instructions to mint a free 100-call key | free |
 
 Auth accepted: `Authorization: Bearer rk_...` **or** `X-API-Key: rk_...`. Keyless preview calls (3/day/IP) also work.
+
+## 5. Whisper audio transcription (OpenAI SDK drop-in)
+
+Same key, same `base_url` — `client.audio.transcriptions.create(...)` works unchanged (the Worker accepts the SDK's `multipart/form-data` upload and forwards base64 to Radar's Whisper Large v3 Turbo endpoint). URL JSON also works for server-side files.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://radar-openai-gateway.saft-validator.workers.dev/v1",
+    api_key=KEY,  # rk_... free 100 calls
+)
+with open("meeting.mp3", "rb") as f:
+    r = client.audio.transcriptions.create(model="whisper-1", file=f,
+                                           response_format="verbose_json")
+print(r.text, r.language, r.duration)
+```
+
+```bash
+# URL instead of an upload (no multipart needed)
+curl -s -X POST https://radar-openai-gateway.saft-validator.workers.dev/v1/audio/transcriptions \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/podcast.mp3","language":"en","response_format":"verbose_json"}'
+
+# Response (JSON):
+# {"text":"...","language":"English","duration":62.5,"model":"whisper-large-v3-turbo","latency_ms":1198,"summary":null}
+```
+
+- Limits: mp3/wav/ogg/m4a/webm, max 12MB, optional `language` hint, optional `summarize: true` (adds AI bullet summary), `response_format`: `json` (default) | `verbose_json` | `text`.
+- Unreadable/decoded audio returns HTTP **422** `audio_unreadable` (failed calls are not counted against your quota).
+- The old JSON alias `POST /v1/ai-audio-transcribe` still works too.
 
 ## Frameworks that accept an OpenAI-compatible `base_url`
 
