@@ -172,3 +172,7 @@ RadarBG also ships 4 hosted Apify Actors in **pay-per-event** mode (standby `/mc
 - **Shodan & Cybersecurity MCP Server** — CVE, SSL, DNS, BGP audit: https://apify.com/martin10291/radar-cyber-devsecops-mcp
 
 All four with copy-paste `mcp.json`, curl examples and pricing: **https://radarbg.com/static/reports/apify-ppe-mcp-servers/index.html?ref=github-readme** — or use the same 30 tools instantly with a free 100-call key: `POST https://radarbg.com/api/trial-key` at `https://radarbg.com/mcp`.
+
+## Use it in n8n in 30 seconds (no code)
+
+Import [workflow 6 — OpenAI SDK drop-in chat](https://raw.githubusercontent.com/Radarbg/radar-n8n-ai-gateway-templates/main/6-openai-sdk-dropin-chat.json) (auto-mints a free 100-call key, calls `POST https://radarbg.com/v1/chat/completions`, prints `$5 USDC Pass` / `€9 Card` / `€99–€149 Agency Bulk` links), or point an n8n **OpenAI Chat Model** credential at Base URL `https://radarbg.com/v1`. All 6 workflows + live demo: https://radarbg.com/static/reports/n8n/index.html?ref=github-openai-gateway-n8n · 1-command autonomous $5 Pass checkout: `curl -i -X POST https://radarbg.com/x402/buy-api-pass-5?ref=github-openai-gateway-n8n`
