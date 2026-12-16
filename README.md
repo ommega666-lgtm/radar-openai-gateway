@@ -3,7 +3,7 @@
 Drop-in **OpenAI SDK** endpoint for [Radar AI Gateway](https://radarbg.com/ai-gateway?ref=github-openai-gateway) — LLM chat completions, URL/text → structured JSON extraction, and live Web SERP with grounded answers.
 
 **Base URL:** `https://radar-openai-gateway.saft-validator.workers.dev/v1`
-**API key:** any Radar `rk_...` key. Free 100 calls, no card/wallet: `POST https://radarbg.com/api/trial-key`
+**API key:** any Radar `rk_...` key. Free 100 calls, no card/wallet: `POST https://radarbg.com/api/trial-key` (mint directly from your own machine/CI — the key is bound to your IP, so do **not** mint through a shared proxy/Worker; `GET /v1/trial-key` explains this).
 
 > Why this exists: Radar's `rk_` key path is `/v1/ai-chat-completions` (Radar JSON envelope) while `/v1/chat/completions` returns 404, so the official OpenAI SDKs could not use it as a drop-in `base_url`. This tiny zero-dependency Worker translates the OpenAI request/response shape (including `stream: true` SSE + `response_format: {type: "json_object"}`) to Radar's gateway, adds permissive CORS for browser/edge use, and forwards `X-Radar-Quota-*` headers so your client sees remaining trial calls.
 
@@ -52,6 +52,14 @@ const r = await client.chat.completions.create({
 console.log(r.choices[0].message.content);
 ```
 
+## Quota check (same key)
+
+```bash
+curl -s https://radar-openai-gateway.saft-validator.workers.dev/v1/usage \
+  -H "Authorization: Bearer $KEY"
+# {"ok":true,"plan":"free","month":"2026-12","used":3,"quota":100,"remaining":97,...}
+```
+
 ## 4. Structured extraction + Live SERP (same key, no extra signup)
 
 ```bash
@@ -73,6 +81,8 @@ curl -s -X POST https://radar-openai-gateway.saft-validator.workers.dev/v1/serp 
 | `POST /v1/structured-extract` (alias `/v1/ai-structured-extract`) | `radarbg.com/v1/ai-structured-extract` | $0.004/call |
 | `POST /v1/serp` (alias `/v1/serp-live-search`) | `radarbg.com/v1/serp-live-search` | $0.003/call |
 | `POST /v1/ai-audio-transcribe` | `radarbg.com/v1/ai-audio-transcribe` | $0.005/call |
+| `GET /v1/usage` | `radarbg.com/v1/usage` | free |
+| `GET /v1/trial-key` | instructions to mint a free 100-call key | free |
 
 Auth accepted: `Authorization: Bearer rk_...` **or** `X-API-Key: rk_...`. Keyless preview calls (3/day/IP) also work.
 
