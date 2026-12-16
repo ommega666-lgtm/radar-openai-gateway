@@ -158,3 +158,5 @@ curl -s https://radar-openai-gateway.saft-validator.workers.dev/v1/models
 ```
 
 MIT.
+
+- **Autonomous 1-call x402 checkout ($5 Prepaid Pass -> 2,500 calls/30d, instant `rk_` key):** `curl -i -X POST https://radarbg.com/x402/buy-api-pass-5` — guide: https://radarbg.com/static/reports/x402-pass-autopilot/index.html
