@@ -10,3 +10,8 @@ r = client.chat.completions.create(
     messages=[{"role": "user", "content": "Say ok in one word"}],
 )
 print(r.choices[0].message.content)
+
+# Whisper transcription (same key, same base_url — openai.audio.transcriptions.create works unchanged)
+# with open("meeting.mp3", "rb") as f:
+#     tr = client.audio.transcriptions.create(model="whisper-1", file=f)
+#     print(tr.text)
