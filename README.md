@@ -1,11 +1,14 @@
-# Radar OpenAI-Compatible AI Gateway (Cloudflare Worker)
+# Radar OpenAI-Compatible AI Gateway (direct base URL + Cloudflare Worker)
 
-Drop-in **OpenAI SDK** endpoint for [Radar AI Gateway](https://radarbg.com/ai-gateway?ref=github-openai-gateway) — LLM chat completions (`/v1/chat/completions`), **Whisper audio transcription** (`/v1/audio/transcriptions`, multipart upload or URL, exactly like `openai.audio.transcriptions.create`), URL/text → structured JSON extraction, and live Web SERP with grounded answers.
+Drop-in **OpenAI SDK** endpoint for [Radar AI Gateway](https://radarbg.com/ai-gateway?ref=github-openai-gateway) — LLM chat completions (`/v1/chat/completions`), **Whisper audio transcription** (`/v1/audio/transcriptions`), URL/text → structured JSON extraction, and Web SERP with grounded answers.
 
-**Base URL:** `https://radar-openai-gateway.saft-validator.workers.dev/v1`
+**Direct base URL (no proxy):** `https://radarbg.com/v1` — verified live 2026-12-16 with a fresh `rk_...` key: `POST /v1/chat/completions` returns HTTP 200 OpenAI `chat.completion` JSON, `GET /v1/models` returns `fast / smart / qwen` at `$0.002/call`, `GET /v1/usage` returns `used/quota`.
+**Companion Worker base URL:** `https://radar-openai-gateway.saft-validator.workers.dev/v1` — adds true SSE streaming (`stream:true` → `chat.completion.chunk` + `[DONE]`), OpenAI multipart `POST /v1/audio/transcriptions`, browser CORS, `/v1/structured-extract`, `/v1/serp`, and `/v1/usage` with `remaining`.
+**Full guide (verified matrix + client setup):** https://radarbg.com/static/reports/openai-dropin-radar/index.html?ref=github-openai-gateway
+
 **API key:** any Radar `rk_...` key. Free 100 calls, no card/wallet: `POST https://radarbg.com/api/trial-key` (mint directly from your own machine/CI — the key is bound to your IP, so do **not** mint through a shared proxy/Worker; `GET /v1/trial-key` explains this).
 
-> Why this exists: Radar's `rk_` key path is `/v1/ai-chat-completions` (Radar JSON envelope) while `/v1/chat/completions` returns 404, so the official OpenAI SDKs could not use it as a drop-in `base_url`. This tiny zero-dependency Worker translates the OpenAI request/response shape (including `stream: true` SSE + `response_format: {type: "json_object"}`) to Radar's gateway, adds permissive CORS for browser/edge use, and forwards `X-Radar-Quota-*` headers so your client sees remaining trial calls.
+> **Update 2026-12-16:** Radar's direct `https://radarbg.com/v1/chat/completions` now returns HTTP 200 OpenAI-compatible JSON (earlier it was 404 and the Worker was required). Keep using the Worker when you need SSE streaming, OpenAI's multipart Whisper shape (`POST /v1/audio/transcriptions`), browser CORS, or the `/v1/structured-extract` / `/v1/serp` aliases.
 
 ## 1. Mint a free key (10 seconds, no card)
 
@@ -21,7 +24,7 @@ echo "$KEY"
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://radar-openai-gateway.saft-validator.workers.dev/v1",
+    base_url="https://radarbg.com/v1",   # direct, no proxy (use the Worker URL for stream=True)
     api_key=KEY,  # rk_... free 100 calls
 )
 resp = client.chat.completions.create(
@@ -34,7 +37,7 @@ resp = client.chat.completions.create(
 print(resp.choices[0].message.content)
 ```
 
-Streaming works the same way with `stream=True`.
+For `stream=True` SSE streaming use the Worker base URL `https://radar-openai-gateway.saft-validator.workers.dev/v1` (verified: returns `data: chat.completion.chunk` + `data: [DONE]`).
 
 ## 3. Node.js / TypeScript
 
@@ -42,7 +45,7 @@ Streaming works the same way with `stream=True`.
 import OpenAI from "openai";
 
 const client = new OpenAI({
-  baseURL: "https://radar-openai-gateway.saft-validator.workers.dev/v1",
+  baseURL: "https://radarbg.com/v1", // direct OpenAI-compatible endpoint
   apiKey: process.env.RADAR_API_KEY, // rk_...
 });
 const r = await client.chat.completions.create({
@@ -127,10 +130,16 @@ curl -s -X POST https://radar-openai-gateway.saft-validator.workers.dev/v1/audio
 
 ## Pricing after the 100 free calls
 
-- Card: **€9/month** (5,000 calls) — https://radarbg.com/pricing
-- USDC Prepaid Pass: **$5** = 2,500 calls / 30 days — https://radarbg.com/pay-usdc
-- Per-call x402 USDC (no signup): `POST https://radarbg.com/x402/ai-chat-completions`
-- Agency bulk: **€99 / 250k** or **€149 / 500k** — https://radarbg.com/pricing
+| Volume | Best option | Price | Link |
+|---|---|---|---|
+| ~5,000 calls/mo | Basic | €9/mo | https://radarbg.com/pricing?ref=github-openai-gateway#basic |
+| ~25,000 calls/mo | Pro | €24/mo | https://radarbg.com/pricing?ref=github-openai-gateway#pro |
+| ~100,000 calls/mo | Business | €69/mo | https://radarbg.com/pricing?ref=github-openai-gateway#business |
+| 250k–500k calls/mo | Agency Bulk | €99 / €149 per mo | https://radarbg.com/pricing?ref=github-openai-gateway#agency250 |
+| ~2,500 calls (USDC) | Prepaid API Pass | $5 one-time | https://radarbg.com/pay-usdc?ref=github-openai-gateway |
+| Pay-as-you-go (no signup) | x402 USDC | $0.002 / call | https://radarbg.com/x402?ref=github-openai-gateway |
+
+At 25,000 LLM calls/month, per-call x402 at $0.002 costs $50 vs €24 on Pro. Run your own volume in the [AI Gateway ROI calculator](https://radarbg.com/static/reports/ai-gateway-roi-calculator/index.html?ref=github-openai-gateway). Need unlimited file tools too (bank statements, e-invoices, PDFs)? [Radar Pass €4.99](https://radarbg.com/pass?ref=github-openai-gateway) covers all file tools for 30 days.
 
 ## Self-host / fork this Worker
 
