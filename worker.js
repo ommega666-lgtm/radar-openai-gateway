@@ -114,7 +114,7 @@ async function handleChat(req) {
   const upBody = {
     model: String(body.model || "fast"),
     prompt,
-    max_tokens: Math.min(4096, Math.max(1, parseInt(body.max_tokens || body.max_completion_tokens || 512, 10) || 512)),
+    max_tokens: Math.min(4096, Math.max(16, parseInt(body.max_tokens || body.max_completion_tokens || 512, 10) || 512)),
     temperature: body.temperature == null ? 0.2 : Number(body.temperature),
     json_mode: !!(body.response_format && body.response_format.type === "json_object"),
   };
@@ -190,6 +190,28 @@ async function handleAlias(req, upstreamPath, allowed) {
   return json(out, 200, extra);
 }
 
+
+function handleTrialKeyInfo() {
+  // Keys must be minted directly from the caller's own IP (POST radarbg.com/api/trial-key is
+  // IP-idempotent for 30 days; minting via Worker egress would collapse every user onto one key).
+  return json({
+    ok: true, free_calls: 100, estimated_value_usd: 0.50,
+    how_to_mint: "curl -s -X POST https://radarbg.com/api/trial-key -H 'Content-Type: application/json' -d '{\"email\":\"you@company.com\"}'",
+    note: "Mint from your own machine/CI (not through this Worker) so the key is bound to your IP and gets the full 100 calls.",
+    openai: { base_url: "https://radar-openai-gateway.saft-validator.workers.dev/v1", api_key: "rk_..." },
+    upgrade: { card: UP + "/pricing", usdc_pass: UP + "/pay-usdc", agency: UP + "/pricing#agency250" },
+  }, 200);
+}
+
+async function handleUsage(req) {
+  const key = keyOf(req);
+  if (!key) return err("Missing API key (Authorization: Bearer rk_... or X-API-Key)", 401, "authentication_error");
+  const r = await fetch(UP + "/v1/usage", { headers: { "Accept": "application/json", "X-API-Key": key, "Authorization": "Bearer " + key, "User-Agent": "radar-openai-gateway/1.0" } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ error: { message: (d && d.error) || "usage upstream HTTP " + r.status, type: "upstream_error" } }, r.status);
+  return json({ ...d, remaining: d.left != null ? d.left : (d.quota != null && d.used != null ? d.quota - d.used : null) }, 200);
+}
+
 export default {
   async fetch(req) {
     const url = new URL(req.url);
@@ -199,14 +221,17 @@ export default {
       if (req.method === "GET" && (path === "/" || path === "/health" || path === "/v1")) {
         return json({
           ok: true, service: "radar-openai-gateway", version: "1.0.0",
-          openai_sdk: { base_url: url.origin + "/v1", api_key: "rk_... (free 100 calls at " + UP + "/api/trial-key)" },
-          endpoints: ["GET /v1/models", "POST /v1/chat/completions", "POST /v1/ai-chat-completions", "POST /v1/ai-structured-extract", "POST /v1/structured-extract", "POST /v1/serp-live-search", "POST /v1/serp"],
+          openai_sdk: { base_url: url.origin + "/v1", api_key: "rk_...", mint_key: "POST " + UP + "/api/trial-key from your own machine (free 100 calls, no card)" },
+          endpoints: ["GET /v1/models", "GET /v1/trial-key", "GET /v1/usage", "POST /v1/chat/completions", "POST /v1/ai-chat-completions", "POST /v1/ai-structured-extract", "POST /v1/structured-extract", "POST /v1/serp-live-search", "POST /v1/serp"],
           upstream: UP + "/ai-gateway?ref=openai-gateway-worker",
           trial_key: "POST " + UP + "/api/trial-key",
           upgrade: { card: UP + "/pricing", usdc_pass: UP + "/pay-usdc", x402: UP + "/x402" },
         }, 200);
       }
       if (req.method === "GET" && path === "/v1/models") return await handleModels(req);
+      if (req.method === "GET" && (path === "/v1/trial-key" || path === "/trial-key")) return handleTrialKeyInfo();
+      if (req.method === "POST" && (path === "/v1/trial-key" || path === "/trial-key")) return json({ error: { message: "Mint directly from your own machine: POST https://radarbg.com/api/trial-key (no card, 100 calls)", type: "invalid_request_error", code: "mint_directly" } }, 400);
+      if (req.method === "GET" && path === "/v1/usage") return await handleUsage(req);
       if (req.method === "POST" && (path === "/v1/chat/completions" || path === "/chat/completions")) return await handleChat(req);
       if (req.method === "POST" && (path === "/v1/ai-chat-completions" || path === "/ai-chat-completions")) return await handleChat(req);
       if (req.method === "POST" && (path === "/v1/ai-structured-extract" || path === "/v1/structured-extract" || path === "/structured-extract")) {
@@ -216,7 +241,7 @@ export default {
         return await handleAlias(req, "/v1/serp-live-search");
       }
       if (req.method === "POST" && path === "/v1/ai-audio-transcribe") return await handleAlias(req, "/v1/ai-audio-transcribe");
-      return err("Not found: " + req.method + " " + path + " — see GET / for endpoints", 404, "invalid_request_error", "not_found");
+      return json({ error: { message: "Not found: " + req.method + " " + path + " — see GET / for endpoints", type: "invalid_request_error", code: "not_found", param: null } }, 404);
     } catch (e) {
       return err("Gateway error: " + (e && e.message ? e.message : String(e)), 502, "upstream_error");
     }
