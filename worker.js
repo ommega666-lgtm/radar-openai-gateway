@@ -12,6 +12,7 @@
  *   api_key  = rk_...  (free 100 calls: POST https://radarbg.com/api/trial-key)
  *
  * Endpoints: GET /health, GET /v1/models, POST /v1/chat/completions,
+ *            POST /v1/audio/transcriptions (OpenAI Whisper multipart + URL/base64),
  *            POST /v1/structured-extract (alias of /v1/ai-structured-extract),
  *            POST /v1/serp (alias of /v1/serp-live-search).
  */
@@ -74,6 +75,10 @@ async function upstream(path, body, key, timeoutMs = 45000) {
     let data = null;
     try { data = JSON.parse(text); } catch (e) {}
     return { status: r.status, data, text, headers: r.headers };
+  } catch (e) {
+    // Cloudflare Workers rejects same-zone fetches that return 502 ("error code: 502") instead
+    // of resolving with the response; surface it as a normal upstream result so callers can map it.
+    return { status: 502, data: null, text: String((e && e.message) || e || "upstream fetch failed"), headers: new Headers() };
   } finally {
     clearTimeout(t);
   }
@@ -99,6 +104,12 @@ function upstreamError(up) {
       msg + " — free 100-call key: POST " + UP + "/api/trial-key ; top-up (Card €9/mo or USDC $5 pass): " + UP + "/pricing",
       429, "rate_limit_error", "quota_exhausted"
     );
+  }
+  if (d.code === "invalid_input" || up.status === 400 || up.status === 422) {
+    return err(msg, 400, "invalid_request_error", d.code || "invalid_input");
+  }
+  if (d.code === "source_unavailable" && /audio|whisper|decode|unsupported|empty/i.test(msg)) {
+    return err("Could not transcribe this audio: " + msg + " (use a valid mp3/wav/ogg/m4a/webm <= 12MB)", 422, "invalid_request_error", "audio_unreadable");
   }
   return err(msg, st, st === 402 ? "payment_required" : "upstream_error", d.code || null);
 }
@@ -171,6 +182,7 @@ async function handleModels(req) {
   return json({ object: "list", data: [
     { id: "fast", object: "model", created: Math.floor(Date.now() / 1000), owned_by: "radarbg" },
     { id: "smart", object: "model", created: Math.floor(Date.now() / 1000), owned_by: "radarbg" },
+    { id: "whisper-1", object: "model", created: Math.floor(Date.now() / 1000), owned_by: "radarbg", endpoint: "/v1/audio/transcriptions" },
   ] }, 200);
 }
 
@@ -191,6 +203,93 @@ async function handleAlias(req, upstreamPath, allowed) {
 }
 
 
+function toBase64(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let out = "";
+  const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) {
+    out += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  }
+  return btoa(out);
+}
+
+// POST /v1/audio/transcriptions — OpenAI Whisper API drop-in.
+// Accepts EITHER multipart/form-data (file=@clip.mp3, exactly what the official openai SDK sends)
+// OR a JSON body {"url": "..."} / {"audio_base64": "...", "filename": "..."}.
+async function handleAudioTranscribe(req) {
+  const key = keyOf(req);
+  if (!key) return err("Missing API key (Authorization: Bearer rk_... or X-API-Key)", 401, "authentication_error");
+  const ctype = (req.headers.get("Content-Type") || "").toLowerCase();
+  let upBody = {};
+  let fmt = "json";
+  if (ctype.startsWith("multipart/form-data")) {
+    let form;
+    try { form = await req.formData(); } catch (e) { return err("Invalid multipart/form-data body (attach a 'file' field)", 400); }
+    const file = form.get("file");
+    if (!file || typeof file === "string") return err("'file' audio upload is required (multipart/form-data field 'file')", 400);
+    const buf = await file.arrayBuffer();
+    if (!buf || !buf.byteLength) return err("Empty audio file", 400);
+    if (buf.byteLength > 12_000_000) return err("Audio file exceeds the 12MB limit", 413, "invalid_request_error", "file_too_large");
+    upBody.audio_base64 = toBase64(buf);
+    upBody.filename = String(file.name || form.get("filename") || "audio.mp3").slice(0, 64);
+    if (form.get("language")) upBody.language = String(form.get("language")).slice(0, 8);
+    const rf = String(form.get("response_format") || "json");
+    fmt = rf;
+    if (rf === "verbose_json") upBody.summarize = false;
+    const wantSummary = String(form.get("summarize") || "").toLowerCase();
+    if (wantSummary === "true" || wantSummary === "1") upBody.summarize = true;
+  } else {
+    let body;
+    try { body = await req.json(); } catch (e) { return err("Invalid JSON body (or send multipart/form-data with 'file')", 400); }
+    if (!body || typeof body !== "object") return err("JSON object or multipart/form-data body required", 400);
+    if (body.url || body.audio_url) upBody.url = String(body.url || body.audio_url);
+    else if (body.audio_base64 || body.audioBase64 || body.base64 || body.file_b64) upBody.audio_base64 = String(body.audio_base64 || body.audioBase64 || body.base64 || body.file_b64);
+    else return err("Provide multipart 'file', or JSON 'url' / 'audio_base64'", 400);
+    if (body.filename) upBody.filename = String(body.filename).slice(0, 64);
+    if (body.language || body.language_code) upBody.language = String(body.language || body.language_code).slice(0, 8);
+    if (body.summarize || body.summary) upBody.summarize = true;
+    if (body.response_format) fmt = String(body.response_format);
+  }
+  const up = await upstream("/v1/ai-audio-transcribe", upBody, key, 60000);
+  if (!up.data || !up.data.ok || !Array.isArray(up.data.items) || !up.data.items.length) {
+    if ((up.data && up.data.code === "source_unavailable") || (up.status >= 500 && /502|source did not answer|unavailable|bad gateway/i.test(String(up.text || "")))) {
+      return err("Could not transcribe this audio (decode failed or upstream unavailable): " + String((up.data && up.data.error) || up.text || "").slice(0, 140) + " — send a valid mp3/wav/ogg/m4a/webm <= 12MB", 422, "invalid_request_error", "audio_unreadable");
+    }
+    return upstreamError(up);
+  }
+  const item = up.data.items[0] || {};
+  const text = String(item.text == null ? "" : item.text);
+  const extra = { ...radarQuotaHeaders(up) };
+  if (up.data.usage) {
+    extra["X-Radar-Quota-Used"] = String(up.data.usage.used);
+    extra["X-Radar-Quota-Limit"] = String(up.data.usage.quota);
+  }
+  if (fmt === "text" || fmt === "srt" || fmt === "vtt") {
+    return new Response(fmt === "text" ? text : text, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...CORS, ...extra } });
+  }
+  if (fmt === "verbose_json") {
+    return json({
+      task: "transcribe",
+      language: item.language || upBody.language || "auto",
+      duration: item.durationSec != null ? item.durationSec : null,
+      text,
+      segments: [],
+      model: item.model || "whisper-large-v3-turbo",
+      latency_ms: item.latencyMs != null ? item.latencyMs : null,
+      summary: item.summary || null,
+    }, 200, extra);
+  }
+  return json({
+    text,
+    language: item.language || upBody.language || "auto",
+    duration: item.durationSec != null ? item.durationSec : null,
+    model: item.model || "whisper-large-v3-turbo",
+    latency_ms: item.latencyMs != null ? item.latencyMs : null,
+    summary: item.summary || null,
+    bytes_processed: item.bytesProcessed != null ? item.bytesProcessed : null,
+  }, 200, extra);
+}
+
 function handleTrialKeyInfo() {
   // Keys must be minted directly from the caller's own IP (POST radarbg.com/api/trial-key is
   // IP-idempotent for 30 days; minting via Worker egress would collapse every user onto one key).
@@ -198,7 +297,7 @@ function handleTrialKeyInfo() {
     ok: true, free_calls: 100, estimated_value_usd: 0.50,
     how_to_mint: "curl -s -X POST https://radarbg.com/api/trial-key -H 'Content-Type: application/json' -d '{\"email\":\"you@company.com\"}'",
     note: "Mint from your own machine/CI (not through this Worker) so the key is bound to your IP and gets the full 100 calls.",
-    openai: { base_url: "https://radar-openai-gateway.saft-validator.workers.dev/v1", api_key: "rk_..." },
+    openai: { base_url: "https://radar-openai-gateway.saft-validator.workers.dev/v1", api_key: "rk_...", whisper: "POST /v1/audio/transcriptions (multipart file, OpenAI SDK audio.transcriptions.create)" },
     upgrade: { card: UP + "/pricing", usdc_pass: UP + "/pay-usdc", agency: UP + "/pricing#agency250" },
   }, 200);
 }
@@ -220,9 +319,9 @@ export default {
     try {
       if (req.method === "GET" && (path === "/" || path === "/health" || path === "/v1")) {
         return json({
-          ok: true, service: "radar-openai-gateway", version: "1.0.0",
+          ok: true, service: "radar-openai-gateway", version: "1.1.0",
           openai_sdk: { base_url: url.origin + "/v1", api_key: "rk_...", mint_key: "POST " + UP + "/api/trial-key from your own machine (free 100 calls, no card)" },
-          endpoints: ["GET /v1/models", "GET /v1/trial-key", "GET /v1/usage", "POST /v1/chat/completions", "POST /v1/ai-chat-completions", "POST /v1/ai-structured-extract", "POST /v1/structured-extract", "POST /v1/serp-live-search", "POST /v1/serp"],
+          endpoints: ["GET /v1/models", "GET /v1/trial-key", "GET /v1/usage", "POST /v1/chat/completions", "POST /v1/ai-chat-completions", "POST /v1/audio/transcriptions", "POST /v1/ai-structured-extract", "POST /v1/structured-extract", "POST /v1/serp-live-search", "POST /v1/serp"],
           upstream: UP + "/ai-gateway?ref=openai-gateway-worker",
           trial_key: "POST " + UP + "/api/trial-key",
           upgrade: { card: UP + "/pricing", usdc_pass: UP + "/pay-usdc", x402: UP + "/x402" },
@@ -240,6 +339,7 @@ export default {
       if (req.method === "POST" && (path === "/v1/serp-live-search" || path === "/v1/serp" || path === "/serp")) {
         return await handleAlias(req, "/v1/serp-live-search");
       }
+      if (req.method === "POST" && (path === "/v1/audio/transcriptions" || path === "/audio/transcriptions")) return await handleAudioTranscribe(req);
       if (req.method === "POST" && path === "/v1/ai-audio-transcribe") return await handleAlias(req, "/v1/ai-audio-transcribe");
       return json({ error: { message: "Not found: " + req.method + " " + path + " — see GET / for endpoints", type: "invalid_request_error", code: "not_found", param: null } }, 404);
     } catch (e) {
