@@ -1,5 +1,15 @@
 # Radar OpenAI-Compatible AI Gateway (direct base URL + Cloudflare Worker)
 
+## Live case studies — real websites → structured JSON (verified 2026-12-17)
+
+| Case study | Live results | What it shows |
+|---|---|---|
+| [DACH tax offices (Steuerberater)](https://radarbg.com/static/reports/dach-steuerberater-live-demo-fallstudie/index.html?ref=gh-case-study-dach) | 2 firms, 3.6 s and 9.0 s | Website text → `title`, `summary`, `services`, `key_facts`, `ideal_customer` in one `POST /v1/ai-chat-completions` |
+| [DACH IT & security firms](https://radarbg.com/static/reports/dach-security-it-live-demo-fallstudie/index.html?ref=gh-case-study-it) | 3 firms, 4.1–11.4 s | Same extract mode on cycura, LegacyMind, ServerCrowd |
+
+Try it on your own site (1-click, no login): https://radarbg.com/api/ai-gateway/try?ref=gh-case-study-try  
+Agency Bulk for 5–50-person agencies: **€99/mo (250k calls)** or **€149/mo (500k calls)**, EU hosting + EU invoice, cancel monthly; optional 48 h turnkey pipeline for **€490**: https://radarbg.com/pricing?ref=gh-case-study#agency250
+
 [![Listed on MCPMails Open Directory](https://mcpmails.com/directory/badge/radarbg-agent-tools.svg)](https://mcpmails.com/directory/radarbg-agent-tools)
 
 
