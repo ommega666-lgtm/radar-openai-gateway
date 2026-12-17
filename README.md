@@ -202,3 +202,7 @@ Import [workflow 6 — OpenAI SDK drop-in chat](https://raw.githubusercontent.co
 
 ---
 **New — x402 Loop-Buyer Starter (15% USDC rev-share):** run a 24/7 poller on the x402 routes agents actually pay for ([solana-token-rugcheck-liquidity-intel](https://radarbg.com/x402/solana-token-rugcheck-liquidity-intel) $0.005, [crypto-fear-greed-market](https://radarbg.com/x402/crypto-fear-greed-market) $0.002) and send `X-Radar-Ref: <wallet>` to earn **15% USDC rev-share** (auto-payout at $10). Repo: https://github.com/Radarbg/x402-loop-buyer-starter · Guide: https://radarbg.com/static/reports/x402-loop-buyer-flywheel/index.html?ref=github-loop-buyer · Free 100-call key: https://radarbg.com/api/trial-key?ref=github-loop-buyer · $5 Pass (2,500 calls): https://radarbg.com/pay-usdc?ref=github-loop-buyer · EUR 99/mo Agency Bulk: https://radarbg.com/pricing?ref=github-loop-buyer#agency250
+
+## Live Radar APIs: $5 Prepaid Pass (card/USDC) & autonomous x402
+
+- **Claude / Cursor MCP (1,105 tools):** https://radarbg.com/mcp/x402-core?ref=gh-radar-openai
