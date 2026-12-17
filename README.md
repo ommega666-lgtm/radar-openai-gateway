@@ -217,6 +217,7 @@ curl -s https://radar-openai-gateway.saft-validator.workers.dev/v1/models
 MIT.
 
 - **Autonomous 1-call x402 checkout ($5 Prepaid Pass -> 2,500 calls/30d, instant `rk_` key):** `curl -i -X POST https://radarbg.com/x402/buy-api-pass-5` — guide: https://radarbg.com/static/reports/x402-pass-autopilot/index.html
+- [Radar Cripto Omega x402 Suite](https://tryponcho.com/m/x402.omegascriptsvip.com) ([GitHub](https://github.com/ommega666-lgtm/omega-x402-suite) | [x402scan](https://www.x402scan.com/recipient/0x1f4EE77D40AF1bb7b2B88AEBB34dE41048623E59/resources)) — 8 live x402 v2 pay-per-call endpoints on Base Mainnet (USDC): anti-rug token scanner, domain phishing audit, Base wallet check, headless Chromium Markdown scraper, code security scanner, OCR, and GPU Whisper transcription (`$0.02`–`$0.25` USDC).
 
 
 ## Apify Store — Pay-Per-Event MCP Servers (official, no signup to browse)
