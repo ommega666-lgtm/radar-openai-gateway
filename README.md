@@ -2,6 +2,30 @@
 
 [![Listed on MCPMails Open Directory](https://mcpmails.com/directory/badge/radarbg-agent-tools.svg)](https://mcpmails.com/directory/radarbg-agent-tools)
 
+
+<!-- devrel-x402core-basic:start -->
+## Try 27 tools in 5 seconds — no key, no wallet (live-verified 2026-12-17)
+
+Keyless Streamable-HTTP pack: **https://radarbg.com/mcp/x402-core** (AI chat/extract/SERP/Whisper/invoice-parse, email-auth, domain-intel, OSV, wallet KYA, Polymarket/Kalshi arb, Deribit IV, EVM gas, DEX quotes).
+
+```bash
+# 1) one-click install (Claude Code; Cursor/VS Code configs at the page)
+claude mcp add --transport http radar-x402-core https://radarbg.com/mcp/x402-core
+
+# 2) or plain curl — no Authorization header needed for free tier
+curl -s -X POST https://radarbg.com/mcp/x402-core \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+**Keep it running in production (pick one):**
+- **Card — Basic: EUR 9/mo (or EUR 11 one-time for 30 days, 5,000 calls, 250 pages):** [1-click Basic checkout](https://radarbg.com/pricing?ref=gh-radar-openai-gateway#basic) (`POST /buy/basic`)
+- **$5 Prepaid API Pass (USDC, 2,500 calls/30d):** https://radarbg.com/pay-usdc?ref=gh-radar-openai-gateway (or autonomous `POST https://radarbg.com/x402/buy-api-pass-5`)
+- **Agency Bulk EUR 99/mo (250k calls) / EUR 149/mo (500k calls):** https://radarbg.com/pricing?ref=gh-radar-openai-gateway#agency250
+
+Full 1,105-tool server: `claude mcp add --transport http radar https://radarbg.com/mcp` · Free 100-call key: `curl -s -X POST https://radarbg.com/api/trial-key?ref=gh-radar-openai-gateway -H 'Content-Type: application/json' -d '{"email":"you@example.com"}'`
+<!-- devrel-x402core-basic:end -->
+
 <!-- mcp-1click-install:start -->
 ## Install Radar MCP in one click (1,105 tools)
 
