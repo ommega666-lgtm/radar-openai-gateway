@@ -1,5 +1,7 @@
 # Radar OpenAI-Compatible AI Gateway (direct base URL + Cloudflare Worker)
 
+[![Listed on MCPMails Open Directory](https://mcpmails.com/directory/badge/radarbg-agent-tools.svg)](https://mcpmails.com/directory/radarbg-agent-tools)
+
 <!-- mcp-1click-install:start -->
 ## Install Radar MCP in one click (1,105 tools)
 
